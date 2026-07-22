@@ -1,0 +1,24 @@
+---
+galaxy_info:
+  role_name: fake_firewall
+  author: mojeda101
+  description: >
+    Fake mfa-sense firewall web GUI in Docker for CTF/security-awareness ranges.
+    Companion to ludus_fake_idrac. Uses iptables (NET_ADMIN) to actually open/close
+    the iDRAC port - making the two-step CTF challenge fully interactive.
+  license: MIT
+  min_ansible_version: "2.14"
+  platforms:
+    - name: Debian
+      versions: [bullseye, bookworm]
+    - name: Ubuntu
+      versions: [focal, jammy]
+  galaxy_tags:
+    - ludus
+    - docker
+    - ctf
+    - security
+    - training
+    - firewall
+    - mfa-sense
+dependencies: []

@@ -1,0 +1,18 @@
+---
+ludus_fake_firewall_port: 9443
+ludus_fake_firewall_install_dir: /opt/fake_firewall
+ludus_fake_firewall_flag: "CTF{fw_4dm1n_pfs3ns3_mgmt_pl4n3_d3f4ult_cr3ds}"
+ludus_fake_firewall_hostname: "fw-saftladen.local"
+ludus_fake_firewall_version:  "mfa-sense 2.7.2-RELEASE"
+ludus_fake_firewall_wan_ip:   "10.99.0.1"
+ludus_fake_firewall_lan_ip:   "192.168.10.1"
+ludus_fake_firewall_mgmt_ip:  "192.168.99.1"
+ludus_fake_firewall_admin_user: "admin"
+ludus_fake_firewall_admin_pass: "mfa-sense"
+# iDRAC companion: set these to match your ludus_fake_idrac deployment
+ludus_fake_firewall_idrac_host:  "127.0.0.1"
+ludus_fake_firewall_idrac_port:  8443
+ludus_fake_firewall_idrac_label: "SRV-PROD-DC01 iDRAC9"
+# true = startup DROP rule blocks iDRAC port until student adds ACCEPT rule (recommended)
+ludus_fake_firewall_initial_block: true
+ludus_fake_firewall_force_rebuild: false

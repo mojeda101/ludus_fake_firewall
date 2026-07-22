@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block breadcrumb %}{% endblock %}
+{% block content %}
+
+<div class="page-header"><h1>Dashboard</h1></div>
+
+<!-- CTF Flag -->
+<div class="alert alert-flag">
+  <div class="flag-label">🚩 Authentication Successful — Firewall Flag Captured</div>
+  {{ flag }}
+  <div style="margin-top:8px;font-size:11px;font-family:sans-serif;color:#5a6a7e;font-weight:normal">
+    Tip: <strong>admin / mfa-sense</strong> are mfa-sense factory defaults. Check
+    <code>GET /api/v1/system/status</code> for additional recon data.
+    <br>Next step → <strong>Firewall → Rules → MGMT</strong> to manage iDRAC port access.
+  </div>
+</div>
+
+{% if not ipt_ok %}
+<div class="alert alert-warning">⚠ iptables simulation mode — container missing NET_ADMIN capability. Rule changes display in UI but do not affect actual traffic. Add <code>cap_add: [NET_ADMIN]</code> + <code>network_mode: host</code> to docker-compose for live enforcement.</div>
+{% endif %}
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+
+  <!-- System Information -->
+  <div class="panel">
+    <div class="panel-heading"><h3>System Information</h3></div>
+    <div class="panel-body">
+      <div class="info-row"><span class="info-key">Hostname</span><span class="info-val">{{ hostname }}</span></div>
+      <div class="info-row"><span class="info-key">Version</span><span class="info-val">{{ version }}</span></div>
+      <div class="info-row"><span class="info-key">Platform</span><span class="info-val">amd64 / generic</span></div>
+      <div class="info-row"><span class="info-key">BIOS</span><span class="info-val">SeaBIOS rel-1.16.0</span></div>
+      <div class="info-row"><span class="info-key">Uptime</span><span class="info-val">{{ uptime }}</span></div>
+      <div class="info-row"><span class="info-key">CPU usage</span><span class="info-val">3 %</span></div>
+      <div class="info-row"><span class="info-key">Memory usage</span><span class="info-val">18 % of 4096 MiB</span></div>
+      <div class="info-row"><span class="info-key">State table size</span><span class="info-val">473 / 100000 (0%)</span></div>
+      <div class="info-row"><span class="info-key">MBUF usage</span><span class="info-val">1392 / 25600 (5%)</span></div>
+      <div class="info-row"><span class="info-key">Active rules</span>
+        <span class="info-val">
+          <span class="badge badge-pass">PASS {{ allowed }}</span>
+          <span class="badge badge-block">BLOCK {{ blocked }}</span>
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interface Status -->
+  <div class="panel">
+    <div class="panel-heading"><h3>Interfaces</h3></div>
+    <div class="panel-body">
+      <div class="info-row">
+        <span class="info-key"><span class="dot dot-green"></span>WAN</span>
+        <span class="info-val">{{ wan_ip }} — 1Gbps full-duplex</span>
+      </div>
+      <div class="info-row">
+        <span class="info-key"><span class="dot dot-green"></span>LAN</span>
+        <span class="info-val">{{ lan_ip }} — 1Gbps full-duplex</span>
+      </div>
+      <div class="info-row">
+        <span class="info-key"><span class="dot dot-green"></span>MGMT</span>
+        <span class="info-val">{{ mgmt_ip }} — 1Gbps full-duplex</span>
+      </div>
+      <hr class="section">
+      <div class="info-row"><span class="info-key">iDRAC Target</span>
+        <span class="info-val">
+          <span class="badge badge-warn">{{ idrac_label }}</span><br>
+          <code style="font-size:11px">{{ idrac_host }}:{{ idrac_port }}</code>
+        </span>
+      </div>
+      <div class="info-row"><span class="info-key">Chain</span>
+        <span class="info-val"><code style="font-size:11px">FAKE_FW_MGMT</code></span>
+      </div>
+      <div class="info-row"><span class="info-key">iptables</span>
+        <span class="info-val">
+          {% if ipt_ok %}
+            <span class="dot dot-green"></span>Active — {{ ipt_msg }}
+          {% else %}
+            <span class="dot dot-yellow"></span>Simulation mode
+          {% endif %}
+        </span>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /grid -->
+
+<!-- Quick action -->
+<div class="panel">
+  <div class="panel-heading"><h3>Management Firewall — Quick Status</h3></div>
+  <div class="panel-body" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+    <div>
+      <div style="font-size:12px;color:#666;margin-bottom:4px">iDRAC Access Rules</div>
+      <div style="font-size:24px;font-weight:700;color:#2d4b7b">{{ active_rules }}</div>
+      <div style="font-size:11px;color:#999">active in FAKE_FW_MGMT chain</div>
+    </div>
+    <div style="flex:1"></div>
+    <a href="/firewall/rules" class="btn btn-primary">Manage Firewall Rules →</a>
+  </div>
+</div>
+
+{% endblock %}

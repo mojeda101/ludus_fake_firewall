@@ -1,0 +1,182 @@
+---
+# ludus_fake_firewall -- tasks/main.yml
+# Deploys a fake mfa-sense firewall GUI with real iptables control over the
+# iDRAC companion container port.
+
+# 1. Docker prerequisites (reuse pattern from ludus_fake_idrac if both on same host)
+
+- name: Install Docker dependencies
+  ansible.builtin.apt:
+    name:
+      - apt-transport-https
+      - ca-certificates
+      - curl
+      - gnupg
+      - lsb-release
+    state: present
+    update_cache: true
+  become: true
+
+- name: Add Docker GPG key
+  ansible.builtin.apt_key:
+    url: https://download.docker.com/linux/debian/gpg
+    state: present
+  become: true
+
+- name: Add Docker apt repository
+  ansible.builtin.apt_repository:
+    repo: >-
+      deb [arch=amd64]
+      https://download.docker.com/linux/debian
+      {{ ansible_distribution_release }} stable
+    state: present
+    filename: docker
+  become: true
+
+- name: Install Docker CE and Compose plugin
+  ansible.builtin.apt:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-compose-plugin
+    state: present
+    update_cache: true
+  become: true
+
+- name: Enable and start Docker service
+  ansible.builtin.systemd:
+    name: docker
+    enabled: true
+    state: started
+  become: true
+
+- name: Install Docker SDK for Python (python3-docker via apt, avoids PEP 668)
+  ansible.builtin.apt:
+    name: python3-docker
+    state: present
+    update_cache: false
+  become: true
+
+# 2. Create install directory and copy application
+
+- name: Create install directory
+  ansible.builtin.file:
+    path: "{{ ludus_fake_firewall_install_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+- name: Copy docker-compose file
+  ansible.builtin.copy:
+    src: docker-compose.yml
+    dest: "{{ ludus_fake_firewall_install_dir }}/docker-compose.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+
+- name: Copy firewall application source
+  ansible.builtin.copy:
+    src: firewall_app/
+    dest: "{{ ludus_fake_firewall_install_dir }}/firewall_app/"
+    owner: root
+    group: root
+    mode: preserve
+  become: true
+  notify: Rebuild fake-firewall image
+
+# 3. Write .env file
+
+- name: Template .env file
+  ansible.builtin.copy:
+    dest: "{{ ludus_fake_firewall_install_dir }}/.env"
+    owner: root
+    group: root
+    mode: "0600"
+    content: |
+      FW_PORT={{ ludus_fake_firewall_port }}
+      FLASK_SECRET={{ lookup('password', '/dev/null chars=ascii_letters,digits length=32') }}
+      FW_FLAG={{ ludus_fake_firewall_flag }}
+      FW_HOSTNAME={{ ludus_fake_firewall_hostname }}
+      FW_VERSION={{ ludus_fake_firewall_version }}
+      FW_WAN_IP={{ ludus_fake_firewall_wan_ip }}
+      FW_LAN_IP={{ ludus_fake_firewall_lan_ip }}
+      FW_MGMT_IP={{ ludus_fake_firewall_mgmt_ip }}
+      FW_ADMIN_USER={{ ludus_fake_firewall_admin_user }}
+      FW_ADMIN_PASS={{ ludus_fake_firewall_admin_pass }}
+      IDRAC_HOST={{ ludus_fake_firewall_idrac_host }}
+      IDRAC_PORT={{ ludus_fake_firewall_idrac_port }}
+      IDRAC_LABEL={{ ludus_fake_firewall_idrac_label }}
+      FW_INITIAL_BLOCK={{ ludus_fake_firewall_initial_block | lower }}
+  become: true
+
+# 4 + 5. Build image and start container (single compose call)
+
+- name: Build and start fake-firewall (docker compose up --build)
+  ansible.builtin.shell: |
+    set -e
+    cd {{ ludus_fake_firewall_install_dir }}
+    docker compose --env-file .env build --no-cache
+    docker compose --env-file .env up -d
+  args:
+    executable: /bin/bash
+  become: true
+  register: _compose_result
+  changed_when: true
+
+- name: Show compose build+start output
+  ansible.builtin.debug:
+    var: _compose_result.stderr_lines
+
+# 6. Debug before wait_for
+
+- name: Debug - container status and port listeners
+  ansible.builtin.shell: |
+    echo "=== docker ps ==="
+    docker ps -a --filter name=fake_firewall
+    echo "=== container logs (last 30 lines) ==="
+    docker logs fake_firewall 2>&1 | tail -30 || echo "(no logs yet)"
+    echo "=== port {{ ludus_fake_firewall_port }} listeners ==="
+    ss -tlnp | grep {{ ludus_fake_firewall_port }} || echo "(nothing on {{ ludus_fake_firewall_port }})"
+    echo "=== iptables FAKE_FW_MGMT chain ==="
+    iptables -L FAKE_FW_MGMT -n 2>/dev/null || echo "(chain not yet created)"
+  args:
+    executable: /bin/bash
+  become: true
+  register: _fw_debug
+  changed_when: false
+
+- name: Show debug output
+  ansible.builtin.debug:
+    var: _fw_debug.stdout_lines
+
+# 7. Wait for port
+
+- name: Wait for fake firewall port to be open
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ ludus_fake_firewall_port }}"
+    timeout: 180
+    state: started
+    delay: 5
+  become: true
+
+- name: Print access information
+  ansible.builtin.debug:
+    msg:
+      - "==================================================="
+      - " Fake mfa-sense Firewall deployed!"
+      - "==================================================="
+      - " URL       : http://{{ ansible_host }}:{{ ludus_fake_firewall_port }}"
+      - " User      : {{ ludus_fake_firewall_admin_user }}"
+      - " Pass      : {{ ludus_fake_firewall_admin_pass }}"
+      - " Flag      : {{ ludus_fake_firewall_flag }}"
+      - " iDRAC     : {{ ludus_fake_firewall_idrac_host }}:{{ ludus_fake_firewall_idrac_port }}"
+      - " Init block: {{ ludus_fake_firewall_initial_block }}"
+      - "==================================================="
+      - " CTF chain: students must add ACCEPT rule for their"
+      - " IP before the iDRAC port becomes reachable."
+      - "==================================================="

@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}Firewall Rules — MGMT{% endblock %}
+{% block breadcrumb %}
+  <span class="sep">›</span>
+  <a href="#">Firewall</a>
+  <span class="sep">›</span>
+  <a href="#">Rules</a>
+  <span class="sep">›</span>
+  MGMT
+{% endblock %}
+{% block content %}
+
+<div class="page-header"><h1>Firewall Rules — MGMT Interface (iDRAC port {{ idrac_port }})</h1></div>
+
+<!-- CTF objective box -->
+<div class="alert alert-info" style="font-size:13px">
+  <strong>🎯 Lab Objective:</strong>
+  This chain (<code>FAKE_FW_MGMT</code>) controls access to the
+  <strong>{{ idrac_label }}</strong> at <code>{{ idrac_host }}:{{ idrac_port }}</code>.
+  Add an <span class="badge badge-pass">ACCEPT</span> rule for your IP, then navigate to the iDRAC
+  to capture Flag 2. Rules are evaluated top-to-bottom — <em>allow rules must come before drop rules</em>.
+</div>
+
+{% if not ipt_ok %}
+<div class="alert alert-warning">⚠ Simulation mode — rules shown in UI but not enforced in kernel (missing NET_ADMIN capability). See docker-compose for fix.</div>
+{% endif %}
+
+<!-- Action bar -->
+<div class="panel">
+  <div class="panel-heading" style="background:#f7f7f8">
+    <h3>Actions</h3>
+  </div>
+  <div class="panel-body">
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+
+      <!-- Add allow rule form -->
+      <form method="POST" action="/firewall/rules/allow" class="form-inline">
+        <div class="form-group">
+          <label>Source IP (allow)</label>
+          <input type="text" name="src_ip" placeholder="e.g. 192.168.10.50" style="width:180px">
+        </div>
+        <div class="form-group">
+          <label>Description</label>
+          <input type="text" name="description" placeholder="e.g. Kali attacker VM" style="width:200px">
+        </div>
+        <button type="submit" class="btn btn-success">➕ Add ACCEPT Rule</button>
+      </form>
+
+      <div style="border-left:1px solid #ddd;margin:0 6px;align-self:stretch"></div>
+
+      <!-- Block all -->
+      <form method="POST" action="/firewall/rules/block" style="display:flex;align-items:flex-end">
+        <button type="submit" class="btn btn-danger" title="Append DROP rule for all sources">🚫 Block All → iDRAC</button>
+      </form>
+
+      <!-- Flush all -->
+      <form method="POST" action="/firewall/rules/flush" style="display:flex;align-items:flex-end"
+            onsubmit="return confirm('Remove ALL rules from FAKE_FW_MGMT chain?')">
+        <button type="submit" class="btn btn-warning">🗑 Flush Chain</button>
+      </form>
+
+    </div>
+  </div>
+</div>
+
+<!-- Rules table -->
+<div class="panel">
+  <div class="panel-heading">
+    <h3>Active Rules — chain FAKE_FW_MGMT → port {{ idrac_port }}</h3>
+    <span style="font-size:11px;color:#888">{{ rules|length }} rule{{ 's' if rules|length != 1 else '' }} · evaluated top-to-bottom</span>
+  </div>
+  <div class="panel-body" style="padding:0">
+    {% if rules %}
+    <table class="table">
+      <thead>
+        <tr>
+          <th style="width:36px">#</th>
+          <th>Action</th>
+          <th>Proto</th>
+          <th>Source</th>
+          <th>Destination</th>
+          <th>Port</th>
+          <th>Description</th>
+          <th>Created</th>
+          <th style="width:70px">Delete</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rules %}
+        <tr>
+          <td style="color:#999;font-family:monospace">{{ r.num }}</td>
+          <td>
+            {% if r.action == "ACCEPT" %}
+              <span class="badge badge-pass">✓ ACCEPT</span>
+            {% elif r.action == "DROP" %}
+              <span class="badge badge-block">✕ DROP</span>
+            {% else %}
+              <span class="badge">{{ r.action }}</span>
+            {% endif %}
+          </td>
+          <td><span class="badge badge-tcp">{{ r.proto|upper }}</span></td>
+          <td style="font-family:monospace">{{ r.src }}</td>
+          <td style="font-family:monospace">{{ idrac_host }}</td>
+          <td style="font-family:monospace">{{ r.dpt or idrac_port }}</td>
+          <td style="color:#555;font-size:12px">{{ r.description or '—' }}</td>
+          <td style="color:#999;font-size:11px;white-space:nowrap">{{ r.created or '—' }}</td>
+          <td>
+            <form method="POST" action="/firewall/rules/delete" style="display:inline"
+                  onsubmit="return confirm('Delete rule #{{ r.num }}?')">
+              <input type="hidden" name="num" value="{{ r.num }}">
+              <button type="submit" class="btn btn-danger btn-xs">✕</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div style="padding:24px;text-align:center;color:#999;font-size:13px">
+      <div style="font-size:32px;margin-bottom:8px">🔓</div>
+      No rules in <code>FAKE_FW_MGMT</code> chain — iDRAC port {{ idrac_port }} is <strong>unrestricted</strong>.
+      <br>Add a <strong>Block All</strong> rule first, then <strong>Allow</strong> specific IPs, or leave open.
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Hint panel -->
+<div class="panel">
+  <div class="panel-heading"><h3>How Rules Work (Teaching Aid)</h3></div>
+  <div class="panel-body" style="font-size:12px;color:#555;line-height:1.7">
+    <strong>Rule evaluation order:</strong> Rules in <code>FAKE_FW_MGMT</code> are checked
+    top-to-bottom. The first matching rule wins.
+    <br>
+    <strong>To allow only your IP:</strong>
+    (1) Add <span class="badge badge-pass">ACCEPT</span> for your IP → (2) Add <span class="badge badge-block">DROP</span> for all others.
+    An ACCEPT rule for a specific source inserted <em>before</em> the catch-all DROP will let you through while blocking everyone else.
+    <br>
+    <strong>API alternative:</strong> <code>POST /api/v1/firewall/allow</code> with JSON <code>{"src_ip":"&lt;your-ip&gt;"}</code> (authenticated).
+  </div>
+</div>
+
+{% endblock %}

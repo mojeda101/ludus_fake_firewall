@@ -1,0 +1,32 @@
+---
+services:
+  fake-firewall:
+    image: fake_firewall   # must match the name used in the docker_image build task
+    build:
+      context: ./firewall_app
+      dockerfile: Dockerfile
+    container_name: fake_firewall
+    restart: unless-stopped
+    # network_mode: host + cap_add NET_ADMIN = real iptables control on the host.
+    # This is what makes "open/close iDRAC port" actually work.
+    # The container shares the host network namespace, so iptables rules it writes
+    # affect host-level traffic to the iDRAC container port.
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+    environment:
+      - FW_PORT=${FW_PORT:-9443}
+      - FLASK_SECRET=${FLASK_SECRET:-change-me-in-production}
+      - FW_FLAG=${FW_FLAG:-CTF{fw_4dm1n_pfs3ns3_mgmt_pl4n3_d3f4ult_cr3ds}}
+      - FW_HOSTNAME=${FW_HOSTNAME:-fw-saftladen.local}
+      - FW_VERSION=${FW_VERSION:-mfa-sense 2.7.2-RELEASE}
+      - FW_WAN_IP=${FW_WAN_IP:-10.99.0.1}
+      - FW_LAN_IP=${FW_LAN_IP:-192.168.10.1}
+      - FW_MGMT_IP=${FW_MGMT_IP:-192.168.99.1}
+      - IDRAC_HOST=${IDRAC_HOST:-127.0.0.1}
+      - IDRAC_PORT=${IDRAC_PORT:-8443}
+      - IDRAC_LABEL=${IDRAC_LABEL:-SRV-PROD-DC01 iDRAC9}
+      - FW_ADMIN_USER=${FW_ADMIN_USER:-admin}
+      - FW_ADMIN_PASS=${FW_ADMIN_PASS:-mfa-sense}
+      # true = add DROP-all rule for iDRAC port on startup (recommended for CTF)
+      - FW_INITIAL_BLOCK=${FW_INITIAL_BLOCK:-true}
